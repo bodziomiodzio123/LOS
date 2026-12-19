@@ -100,7 +100,7 @@ async function generuj() {
 
         const distKm = haversine(latA, lonA, latB, lonB), distM = distKm * 1000;
         const startH = nmt[0] + hA, endH = nmt[N - 1] + hB, R_eff = 6371000 * (4 / 3);
-        const losLine = new Array(), f100 = new Array(), f60 = new Array();
+        const losLine = new Array(), f100 = new Array(), f100Top = new Array(), f60 = new Array();
         let minRatio = Infinity, worstObs = "brak";
 
         for (let i = 0; i < N; i++) {
@@ -108,7 +108,7 @@ async function generuj() {
             const losH = startH + t * (endH - startH) - (d1 * d2) / (2 * R_eff);
             losLine.push(losH);
             const r1 = (i > 0 && i < N - 1 && distKm > 0) ? 17.32 * Math.sqrt(((d1/1000) * (d2/1000)) / (freqGHz * distKm)) : 0;
-            f100.push(losH - r1); f60.push(losH - 0.6 * r1);
+            f100.push(losH - r1); f100Top.push(losH + r1); f100Top.push(losH + r1); f60.push(losH - 0.6 * r1);
             if (r1 > 0) {
                 const ratio = (losH - maxTop[i]) / r1;
                 if (ratio < minRatio) { minRatio = ratio; worstObs = obsType[i]; }
@@ -134,9 +134,10 @@ async function generuj() {
                 datasets: [
                     { label: 'Linia widoczności LoS', data: losLine, borderColor: '#0284c7', borderWidth: 2, borderDash: Array.of(6, 4), fill: false, pointRadius: 0 },
                     { label: '60% strefy Fresnela', data: f60, borderColor: '#38bdf8', borderWidth: 1.5, borderDash: Array.of(2, 4), fill: false, pointRadius: 0 },
-                    { label: `100% 1. strefy Fresnela (${freqGHz} GHz)`, data: f100, borderColor: 'rgba(2,132,199,0.45)', backgroundColor: 'rgba(56,189,248,0.14)', borderWidth: 1, fill: 0, pointRadius: 0 },
-                    { label: 'Budynki (OSM)', data: budynkiData, borderColor: '#b71c1c', backgroundColor: 'rgba(183,28,28,0.8)', fill: 5, stepped: 'middle', pointRadius: 0 },
-                    { label: 'Zieleń / Lasy (OSM)', data: zielenData, borderColor: '#2e7d32', backgroundColor: 'rgba(46,125,50,0.8)', fill: 5, tension: 0.15, pointRadius: 0 },
+                    { label: `100% 1. strefy Fresnela (${freqGHz} GHz)`, data: f100Top, borderColor: 'rgba(2,132,199,0.5)', backgroundColor: 'rgba(56,189,248,0.16)', borderWidth: 1, fill: '+1', pointRadius: 0 },
+                    { label: 'Dolna granica Fresnela', data: f100, borderColor: 'rgba(2,132,199,0.5)', borderWidth: 1, fill: false, pointRadius: 0 },
+                    { label: 'Budynki (OSM)', data: budynkiData, borderColor: '#b71c1c', backgroundColor: 'rgba(183,28,28,0.8)', fill: 6, stepped: 'middle', pointRadius: 0 },
+                    { label: 'Zieleń / Lasy (OSM)', data: zielenData, borderColor: '#2e7d32', backgroundColor: 'rgba(46,125,50,0.8)', fill: 6, tension: 0.15, pointRadius: 0 },
                     { label: 'Grunt (GUGiK NMT 1m) [m n.p.m.]', data: nmt, borderColor: '#4e342e', backgroundColor: 'rgba(141,123,104,0.55)', fill: 'start', tension: 0.1, pointRadius: 1.5 }
                 ]
             },
