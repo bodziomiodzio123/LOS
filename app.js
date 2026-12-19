@@ -40,6 +40,51 @@ async function pobierzListeNMT(lista1992) {
     return wyniki;
 }
 
+
+function obliczDostepnoscPogodowa(distKm, freqGHz, minRatio) {
+    if (minRatio < 0) return { avail: "0% (Brak LoS)", rainLoss: "N/A", note: "Brak widoczności optycznej uniemożliwia pracę łącza niezależnie od pogody." };
+    // Współczynniki tłumienia jednostkowego gamma = k * R^alpha (ITU-R P.838-3, polaryzacja pozioma/pionowa)
+    const coeffs = {
+        2.4: { k: 0.0001, a: 0.85, oxy: 0.0 },
+        5.8: { k: 0.0018, a: 1.15, oxy: 0.01 },
+        17:  { k: 0.055,  a: 1.12, oxy: 0.05 },
+        24:  { k: 0.125,  a: 1.08, oxy: 0.18 },
+        60:  { k: 0.86,   a: 0.76, oxy: 15.0 },
+        80:  { k: 1.15,   a: 0.72, oxy: 0.40 }
+    };
+    const c = coeffs[freqGHz] || coeffs[5.8];
+    // Współczynnik redukcji długości komórki burzowej r (ITU-R P.530) dla Polski (R0.01 = 35 mm/h)
+    const rFactor = 1 / (1 + distKm / (35 * Math.exp(-0.015 * 35)));
+    const effDist = distKm * rFactor;
+    const rainAtten001 = c.k * Math.pow(35, c.a) * effDist; // Tłumienie w ulewie (0.01% roku = 52 min/rok)
+    const totalFade001 = rainAtten001 + (c.oxy * distKm);
+
+    // Typowy zapas energetyczny (Fade Margin) profesjonalnych radiolinii PtP (ok. 22-28 dB)
+    const fadeMargin = freqGHz <= 5.8 ? 28 : (freqGHz <= 24 ? 25 : 22);
+    const fresnelPenalty = minRatio < 0.6 ? (0.6 - minRatio) * 18 : 0;
+    const netMargin = fadeMargin - fresnelPenalty;
+
+    let sla, outageMin;
+    if (totalFade001 <= netMargin * 0.45) {
+        sla = "99.999%"; outageMin = "< 5 min / rok";
+    } else if (totalFade001 <= netMargin * 0.75) {
+        sla = "99.995%"; outageMin = "~26 min / rok";
+    } else if (totalFade001 <= netMargin) {
+        sla = "99.99%"; outageMin = "~53 min / rok";
+    } else if (totalFade001 <= netMargin * 1.35) {
+        sla = "99.95%"; outageMin = "~4.4 godz. / rok";
+    } else if (totalFade001 <= netMargin * 1.8) {
+        sla = "99.85%"; outageMin = "~13 godz. / rok";
+    } else {
+        sla = "< 99.5%"; outageMin = "> 40 godz. / rok (zbyt długi dystans)";
+    }
+
+    return {
+        avail: `${sla} (${outageMin})`,
+        note: `Tłumienie ulewy (35 mm/h): ${rainAtten001.toFixed(1)} dB${c.oxy > 1 ? " + tlen: " + (c.oxy*distKm).toFixed(1) + " dB" : ""}. Zapas sygnału netto: ${netMargin.toFixed(1)} dB.`
+    };
+}
+
 function ocenLinkRadiowy(ratio, distKm, freqGHz, obs) {
     let maxMbps = freqGHz <= 2.4 ? 150 : freqGHz <= 5.8 ? 650 : freqGHz <= 17 ? 1000 : freqGHz <= 24 ? 1400 : freqGHz <= 60 ? 2500 : 5000;
     if (freqGHz === 60 && distKm > 1.8) maxMbps *= 0.25;
@@ -124,7 +169,9 @@ async function generuj() {
         document.getElementById('mFresnel').innerText = rap.fresnel;
         document.getElementById('mMod').innerText = rap.mod;
         document.getElementById('mMbps').innerText = rap.mbps;
-        document.getElementById('radioAdvice').innerText = rap.advice;
+        const pogoda = obliczDostepnoscPogodowa(distKm, freqGHz, minRatio);
+        document.getElementById('mAvail').innerText = pogoda.avail;
+        document.getElementById('radioAdvice').innerText = rap.advice + " " + pogoda.note;
 
         if (chartInstance) chartInstance.destroy();
         chartInstance = new Chart(document.getElementById('wykres').getContext('2d'), {
