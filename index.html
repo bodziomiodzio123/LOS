@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Link Radiowy LoS & Strefa Fresnela (GUGiK 1m)</title>
+    <script>
+const s = document.createElement("script");
+s.src = "https://" + "cdn.jsdelivr." + "net/npm/chart.js@4.4.1/dist/chart.umd.min.js";
+document.head.appendChild(s);
+</script>
+    <style>
+        body { font-family: system-ui, sans-serif; max-width: 1020px; margin: 25px auto; padding: 0 15px; background: #f4f4f9; }
+        .panel { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .inputs { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+        .field { display: flex; flex-direction: column; }
+        label { font-size: 12px; font-weight: bold; margin-bottom: 4px; color: #555; }
+        input, select { padding: 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; }
+        input.coords { width: 210px; }
+        input.num { width: 80px; }
+        select { width: 145px; background: white; }
+        button { padding: 9px 20px; background: #1b5e20; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; }
+        button:hover { background: #0d3b10; }
+        button:disabled { background: #999; cursor: not-allowed; }
+        #status { margin-top: 10px; font-size: 14px; color: #333; }
+        .radio-box { margin-top: 15px; padding: 14px; border-radius: 6px; background: #f8fafc; border-left: 5px solid #0284c7; display: none; }
+        .radio-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 8px; }
+        .metric { background: white; padding: 10px; border-radius: 5px; border: 1px solid #e2e8f0; }
+        .metric span { display: block; font-size: 11px; color: #64748b; text-transform: uppercase; font-weight: bold; }
+        .metric strong { font-size: 15px; color: #0f172a; }
+    </style>
+</head>
+<body>
+<div class="panel">
+    <h2>Analiza Linku Radiowego (LoS & Fresnel) + Profil Terenu (GUGiK 1m)</h2>
+    <div class="inputs">
+        <div class="field"><label>Punkt A (Szer, Dł):</label><input type="text" class="coords" id="ptA" value="53.7333270234158, 20.480116177331"></div>
+        <div class="field"><label>Maszt A [m]:</label><input type="number" class="num" id="hA" value="6" min="1" max="300" step="0.5"></div>
+        <div class="field"><label>Punkt B (Szer, Dł):</label><input type="text" class="coords" id="ptB" value="53.734329771358766, 20.4877336509"></div>
+        <div class="field"><label>Maszt B [m]:</label><input type="number" class="num" id="hB" value="6" min="1" max="300" step="0.5"></div>
+        <div class="field"><label>Częstotliwość:</label>
+            <select id="freq">
+                <option value="2.4">2.4 GHz (Wi-Fi)</option>
+                <option value="5.8" selected>5.8 GHz (PtP)</option>
+                <option value="17">17 GHz (Pasmo nielic.)</option>
+                <option value="24">24 GHz (AirFiber)</option>
+                <option value="60">60 GHz (V-Band)</option>
+                <option value="80">80 GHz (E-Band)</option>
+            </select>
+        </div>
+        <button id="btnGen" onclick="generuj()">Analizuj trasę</button>
+    </div>
+    <div id="status">Wklej współrzędne, ustaw maszty i kliknij „Analizuj trasę”.</div>
+    <div id="radioReport" class="radio-box">
+        <strong id="radioHeadline" style="font-size: 15px;">Wynik analizy radiowej:</strong>
+        <div class="radio-grid">
+            <div class="metric"><span>Widoczność (LoS)</span><strong id="mLos">-</strong></div>
+            <div class="metric"><span>1. strefa Fresnela</span><strong id="mFresnel">-</strong></div>
+            <div class="metric"><span>Modulacja (MCS)</span><strong id="mMod">-</strong></div>
+            <div class="metric"><span>Przepustowość</span><strong id="mMbps">-</strong></div>
+        </div>
+        <div id="radioAdvice" style="margin-top: 10px; font-size: 13px; color: #334155;"></div>
+    </div>
+</div>
+<div class="panel"><canvas id="wykres" height="135"></canvas></div>
+<script src="app.js"></script>
+</body>
+</html>
