@@ -80,7 +80,7 @@ function obliczDostepnoscPogodowa(distKm, freqGHz, minRatio) {
     }
 
     return {
-        avail: `${sla} (${outageMin})`,
+        avail: `${sla}`,
         note: `Tłumienie ulewy (35 mm/h): ${rainAtten001.toFixed(1)} dB${c.oxy > 1 ? " + tlen: " + (c.oxy*distKm).toFixed(1) + " dB" : ""}. Zapas sygnału netto: ${netMargin.toFixed(1)} dB.`
     };
 }
