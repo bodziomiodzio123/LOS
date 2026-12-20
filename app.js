@@ -49,9 +49,10 @@ function ocenLinkRadiowy(ratio, distKm, freqGHz, obs, eirpDbm, mimoMode, bwMhz) 
     // Typowy zysk anteny odbiorczej dla danego pasma (np. panel MIMO dla LTE/5.8 GHz, czasza dla 17-80 GHz)
     let rxGain = 14;
     if (freqGHz <= 0.9) rxGain = 11;
-    else if (freqGHz <= 2.6) rxGain = 15;
+    else if (freqGHz <= 3.6) rxGain = 17;
     else if (freqGHz <= 5.8) rxGain = 20;
     else if (freqGHz <= 24) rxGain = 32;
+    else if (freqGHz <= 38) rxGain = 36;
     else rxGain = 38;
 
     // Stałe tłumienie atmosferyczne (dla 60 GHz pochłanianie tlenowe ~15 dB/km)
@@ -137,9 +138,12 @@ function ocenLinkRadiowy(ratio, distKm, freqGHz, obs, eirpDbm, mimoMode, bwMhz) 
         2.1: { k: 0.00009, a: 0.85, oxy: 0.0 },
         2.4: { k: 0.00010, a: 0.85, oxy: 0.0 },
         2.6: { k: 0.00012, a: 0.88, oxy: 0.0 },
+        3.5: { k: 0.00025, a: 0.96, oxy: 0.0 },
+        5.4: { k: 0.00150, a: 1.14, oxy: 0.01 },
         5.8: { k: 0.00180, a: 1.15, oxy: 0.01 },
         17:  { k: 0.05500, a: 1.12, oxy: 0.05 },
         24:  { k: 0.12500, a: 1.08, oxy: 0.18 },
+        38:  { k: 0.34000, a: 0.94, oxy: 0.12 },
         60:  { k: 0.86000, a: 0.76, oxy: 15.0 },
         80:  { k: 1.15000, a: 0.72, oxy: 0.40 }
     };
