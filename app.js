@@ -1,4 +1,5 @@
 let chartInstance = null;
+let cachedTerrain = null;
 
 function haversine(lat1, lon1, lat2, lon2) {
     const R = 6371, toRad = x => x * Math.PI / 180;
@@ -210,7 +211,29 @@ async function generuj() {
             else { zielenData.push(null); budynkiData.push(null); maxTop.push(nmt[i]); obsType.push("teren"); }
         });
 
-        const distKm = haversine(latA, lonA, latB, lonB), distM = distKm * 1000;
+        cachedTerrain = { latA, lonA, latB, lonB, N, punkty, nmt, zielenData, budynkiData, maxTop, obsType };
+        const btnRec = document.getElementById('btnRecalc');
+        if (btnRec) btnRec.disabled = false;
+        przeliczTylkoRadio();
+    } catch (err) {
+        status.innerText = "Błąd: " + err.message;
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+function przeliczTylkoRadio() {
+    if (!cachedTerrain) return;
+    const status = document.getElementById('status');
+    const { latA, lonA, latB, lonB, N, punkty, nmt, zielenData, budynkiData, maxTop, obsType } = cachedTerrain;
+    const hA = parseFloat(document.getElementById('hA').value) || 0;
+    const hB = parseFloat(document.getElementById('hB').value) || 0;
+    const freqGHz = parseFloat(document.getElementById('freq').value) || 5.8;
+    const eirpDbm = parseFloat(document.getElementById('eirp').value);
+    const mimoMode = parseInt(document.getElementById('mimo').value) || 2;
+    if (isNaN(eirpDbm)) { status.innerText = "Błąd: Podaj poprawną moc EIRP."; return; }
+
+    const distKm = haversine(latA, lonA, latB, lonB), distM = distKm * 1000;
         const startH = nmt[0] + hA, endH = nmt[N - 1] + hB, R_eff = 6371000 * (4 / 3);
         const losLine = new Array(), f100 = new Array(), f100Top = new Array(), f60 = new Array();
         let minRatio = Infinity, worstObs = "brak";
@@ -258,10 +281,5 @@ async function generuj() {
             },
             options: { responsive: true, interaction: { mode: 'index', intersect: false }, scales: { y: { title: { display: true, text: 'Wysokość [m n.p.m.]' } } } }
         });
-        status.innerText = `Gotowe! Dystans: ${distKm.toFixed(2)} km (${freqLabel}, EIRP: ${eirpDbm} dBm).`;
-    } catch (err) {
-        status.innerText = "Błąd: " + err.message;
-    } finally {
-        btn.disabled = false;
-    }
+        status.innerText = `Przeliczono lokalnie (0 zapytań do serwera)! Dystans: ${distKm.toFixed(2)} km (${freqLabel}, EIRP: ${eirpDbm} dBm).`;
 }
