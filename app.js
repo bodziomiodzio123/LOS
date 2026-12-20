@@ -41,7 +41,7 @@ async function pobierzListeNMT(lista1992) {
     return wyniki;
 }
 
-function ocenLinkRadiowy(ratio, distKm, freqGHz, obs, eirpDbm, mimoMode) {
+function ocenLinkRadiowy(ratio, distKm, freqGHz, obs, eirpDbm, mimoMode, bwMhz) {
     const safeDist = Math.max(distKm, 0.02);
     // Tłumienie wolnej przestrzeni FSPL [dB]
     const fspl = 92.45 + 20 * Math.log10(safeDist) + 20 * Math.log10(freqGHz);
@@ -73,61 +73,58 @@ function ocenLinkRadiowy(ratio, distKm, freqGHz, obs, eirpDbm, mimoMode) {
     const mimoGain = mimoMode === 4 ? 5.5 : (mimoMode === 2 ? 3.0 : 0.0);
     const rsl = eirpDbm - fspl - oxyLoss - diffractionLoss + rxGain + mimoGain;
 
-    // Maksymalna przepustowość bazowa dla pasma (MIMO 2x2)
-    let maxMbps = 650;
-    if (freqGHz <= 0.9) maxMbps = 75;       // 10 MHz kanał LTE B8
-    else if (freqGHz <= 1.8) maxMbps = 150; // 20 MHz kanał LTE B3
-    else if (freqGHz <= 2.1) maxMbps = 110; // 15 MHz kanał LTE B1
-    else if (freqGHz <= 2.4) maxMbps = 150;
-    else if (freqGHz <= 2.6) maxMbps = 195; // 20 MHz kanał LTE B7 256-QAM
-    else if (freqGHz <= 5.8) maxMbps = 650;
-    else if (freqGHz <= 17) maxMbps = 1000;
-    else if (freqGHz <= 24) maxMbps = 1400;
-    else if (freqGHz <= 60) maxMbps = 2500;
-    else maxMbps = 5000;
+    // Przesunięcie progu czułości wynikające z szerokości kanału (względem referencyjnych 20 MHz: 10*log10(BW/20))
+    const safeBw = Math.max(bwMhz, 0.5);
+    const bwNoiseShift = 10 * Math.log10(safeBw / 20);
 
-    // Skalowanie przepustowości zależnie od trybu SISO (1x1), MIMO 2x2 lub MIMO 4x4
+    // Skalowanie strumieni SISO (1x1), MIMO 2x2 lub MIMO 4x4
     let effectiveStreams = mimoMode;
     let mimoNote = mimoMode === 1 ? "SISO 1x1" : (mimoMode === 2 ? "MIMO 2x2" : "MIMO 4x4");
-    if (mimoMode === 4 && (ratio < 0.5 || rsl < -58)) {
+    if (mimoMode === 4 && (ratio < 0.5 || rsl < -58 + bwNoiseShift)) {
         effectiveStreams = ratio < 0.2 ? 1.5 : 2.5;
-        mimoNote = "MIMO 4x4 (degradacja strumieni przez niski RSL/Fresnel)";
+        mimoNote = "MIMO 4x4 (degradacja strumieni)";
     } else if (mimoMode === 2 && ratio < 0) {
         effectiveStreams = 1.2;
-        mimoNote = "MIMO 2x2 (spadek do 1 strumienia w NLOS)";
+        mimoNote = "MIMO 2x2 (1 strumień w NLOS)";
     }
-    maxMbps = maxMbps * (effectiveStreams / 2);
+    const streamMultiplier = effectiveStreams / 2;
 
-    // Czułość progowa odbiornika rośnie z częstotliwością (szersze kanały = wyższy szum termiczny)
-    const shift = freqGHz >= 17 ? -6 : 0;
-
-    let mod, mbps, color, advice;
-    if (rsl >= -58 + shift) {
-        mod = (freqGHz >= 24 ? "1024/256-QAM" : "256-QAM") + ` (${mimoNote})`;
-        mbps = `~${Math.round(maxMbps)} Mbps`;
+    // Wydajność widmowa [Mbps na 1 MHz dla MIMO 2x2] oraz progi RSL zależne od szerokości kanału
+    let mod, spectralEff, color, advice;
+    if (rsl >= -54 + bwNoiseShift && freqGHz >= 17) {
+        mod = `1024-QAM (${mimoNote})`;
+        spectralEff = 8.2;
         color = "#16a34a";
-        advice = "Bardzo silny sygnał (RSL) pozwalający na utrzymanie najwyższej modulacji.";
-    } else if (rsl >= -67 + shift) {
+        advice = `Bardzo silny sygnał dla kanału ${safeBw} MHz — maksymalna modulacja 1024-QAM.`;
+    } else if (rsl >= -59 + bwNoiseShift) {
+        mod = `256-QAM (${mimoNote})`;
+        spectralEff = 7.2;
+        color = "#16a34a";
+        advice = `Wysoki zapas sygnału dla kanału ${safeBw} MHz — stabilna praca w 256-QAM.`;
+    } else if (rsl >= -67 + bwNoiseShift) {
         mod = `64-QAM (${mimoNote})`;
-        mbps = `~${Math.round(maxMbps * 0.72)} Mbps`;
+        spectralEff = 5.2;
         color = "#22c55e";
-        advice = "Dobry budżet mocy. Stabilna modulacja 64-QAM; zwiększenie EIRP lub wysokości masztu może podbić do 256-QAM.";
-    } else if (rsl >= -75 + shift) {
+        advice = `Dobry budżet mocy dla ${safeBw} MHz (64-QAM). Zawężenie kanału lub podniesienie masztu podbije do 256-QAM.`;
+    } else if (rsl >= -75 + bwNoiseShift) {
         mod = `16-QAM (${mimoNote})`;
-        mbps = `~${Math.round(maxMbps * 0.42)} Mbps`;
+        spectralEff = 3.1;
         color = "#d97706";
-        advice = "Średni poziom sygnału (niski RSL lub częściowo przysłonięta strefa Fresnela). Spadek modulacji do 16-QAM.";
-    } else if (rsl >= -84 + shift) {
-        mod = `QPSK (${mimoNote})`;
-        mbps = `~${Math.max(4, Math.round(maxMbps * 0.16))} Mbps`;
+        advice = `Średni poziom sygnału dla kanału ${safeBw} MHz (16-QAM). Zmniejszenie szerokości kanału poprawi odstęp od szumu.`;
+    } else if (rsl >= -84 + bwNoiseShift) {
+        mod = `QPSK / BPSK (${mimoNote})`;
+        spectralEff = 1.2;
         color = "#ea580c";
-        advice = "Słaby sygnał na granicy czułości odbiornika. Wymagana wyższa moc EIRP, większy zysk anten lub podniesienie masztów.";
+        advice = `Słaby sygnał na granicy czułości odbiornika dla ${safeBw} MHz. Zalecany węższy kanał lub wyższy maszt.`;
     } else {
         mod = "Brak synchronizacji (No Link)";
-        mbps = "0 Mbps (Sygnał poniżej progu)";
+        spectralEff = 0;
         color = "#b91c1c";
-        advice = `Odebrany sygnał (${rsl.toFixed(1)} dBm) jest zbyt słaby na tym dystansie/przeszkodzie. Zwiększ EIRP lub podnieś maszty.`;
+        advice = `Odebrany sygnał (${rsl.toFixed(1)} dBm) jest poniżej progu czułości (${(-84 + bwNoiseShift).toFixed(1)} dBm) dla kanału ${safeBw} MHz.`;
     }
+
+    const rawMbps = safeBw * spectralEff * streamMultiplier;
+    const mbps = spectralEff > 0 ? `~${rawMbps < 10 ? rawMbps.toFixed(1) : Math.round(rawMbps)} Mbps` : "0 Mbps (Brak linku)";
 
     const losText = ratio >= 0.6 ? "Czysty LoS (100%)" : (ratio >= 0 ? `Częściowy Fresnel (${Math.round(ratio*100)}%)` : `NLOS (Blokada: ${obs})`);
     const fresnelText = ratio >= 0 ? `${Math.round(ratio*100)}% (${obs})` : `0% (${obs})`;
@@ -149,7 +146,7 @@ function ocenLinkRadiowy(ratio, distKm, freqGHz, obs, eirpDbm, mimoMode) {
     const c = coeffs[freqGHz] || coeffs[5.8];
     const rFactor = 1 / (1 + distKm / (35 * Math.exp(-0.015 * 35)));
     const rainAtten001 = c.k * Math.pow(35, c.a) * (distKm * rFactor);
-    const fadeMargin = rsl - (-84 + shift); // Realny zapas nad progiem zerwania łącza [dB]
+    const fadeMargin = rsl - (-84 + bwNoiseShift); // Realny zapas nad progiem zerwania łącza [dB]
 
     let availPct = "0.000%";
     if (fadeMargin > 0) {
@@ -173,6 +170,7 @@ async function generuj() {
         const freqGHz = parseFloat(document.getElementById('freq').value) || 5.8;
         const eirpDbm = parseFloat(document.getElementById('eirp').value);
         const mimoMode = parseInt(document.getElementById('mimo').value) || 2;
+    const bwVal = parseFloat((document.getElementById('bw').value || "20").replace(",", ".")) || 20;
         if ([latA, lonA, latB, lonB, eirpDbm].some(isNaN)) throw new Error("Niepoprawny format współrzędnych lub mocy EIRP.");
 
         const N = 65, punkty = new Array();
@@ -231,6 +229,7 @@ function przeliczTylkoRadio() {
     const freqGHz = parseFloat(document.getElementById('freq').value) || 5.8;
     const eirpDbm = parseFloat(document.getElementById('eirp').value);
     const mimoMode = parseInt(document.getElementById('mimo').value) || 2;
+    const bwVal = parseFloat((document.getElementById('bw').value || "20").replace(",", ".")) || 20;
     if (isNaN(eirpDbm)) { status.innerText = "Błąd: Podaj poprawną moc EIRP."; return; }
 
     const distKm = haversine(latA, lonA, latB, lonB), distM = distKm * 1000;
@@ -251,11 +250,11 @@ function przeliczTylkoRadio() {
         }
         if (minRatio === Infinity) minRatio = 1.0;
 
-        const rap = ocenLinkRadiowy(minRatio, distKm, freqGHz, worstObs, eirpDbm, mimoMode);
+        const rap = ocenLinkRadiowy(minRatio, distKm, freqGHz, worstObs, eirpDbm, mimoMode, bwVal);
         const box = document.getElementById('radioReport');
         box.style.display = 'block'; box.style.borderLeftColor = rap.color;
         const freqLabel = freqGHz < 3 ? `${Math.round(freqGHz * 1000)} MHz` : `${freqGHz} GHz`;
-        document.getElementById('radioHeadline').innerText = `Analiza linku ${freqLabel} | EIRP: ${eirpDbm} dBm | Dystans: ${distKm.toFixed(2)} km (Maszty ${hA}m / ${hB}m):`;
+        document.getElementById('radioHeadline').innerText = `Analiza linku ${freqLabel} | Kanał: ${bwVal} MHz | EIRP: ${eirpDbm} dBm | Dystans: ${distKm.toFixed(2)} km (Maszty ${hA}m / ${hB}m):`;
         document.getElementById('mLos').innerText = rap.losText; document.getElementById('mLos').style.color = rap.color;
         document.getElementById('mFresnel').innerText = rap.fresnelText;
         document.getElementById('mRsl').innerText = rap.rslText;
@@ -281,5 +280,16 @@ function przeliczTylkoRadio() {
             },
             options: { responsive: true, interaction: { mode: 'index', intersect: false }, scales: { y: { title: { display: true, text: 'Wysokość [m n.p.m.]' } } } }
         });
-        status.innerText = `Przeliczono lokalnie (0 zapytań do serwera)! Dystans: ${distKm.toFixed(2)} km (${freqLabel}, EIRP: ${eirpDbm} dBm).`;
+        status.innerText = `Przeliczono lokalnie (0 zapytań do serwera)! Dystans: ${distKm.toFixed(2)} km (${freqLabel}, Kanał: ${bwVal} MHz | EIRP: ${eirpDbm} dBm).`;
 }
+
+
+window.addEventListener("DOMContentLoaded", () => {
+    ["hA", "hB", "freq", "bw", "eirp", "mimo"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+            el.addEventListener("input", () => { if (cachedTerrain) przeliczTylkoRadio(); });
+            el.addEventListener("change", () => { if (cachedTerrain) przeliczTylkoRadio(); });
+        }
+    });
+});
