@@ -1,3 +1,27 @@
+
+function aktualizujPodpowiedzEIRP() {
+    const freqEl = document.getElementById("freq");
+    const hintEl = document.getElementById("eirpHint");
+    if (!freqEl || !hintEl) return;
+    const f = parseFloat(freqEl.value);
+    const eirpMap = {
+        0.9: "Realna moc EIRP telefonu dla wybranego pasma (LTE B8 900 MHz) wynosi: <strong>19–21 dBm</strong>",
+        1.8: "Realna moc EIRP telefonu dla wybranego pasma (LTE B3 1800 MHz) wynosi: <strong>21–23 dBm</strong>",
+        2.1: "Realna moc EIRP telefonu dla wybranego pasma (LTE B1 2100 MHz) wynosi: <strong>21–23 dBm</strong>",
+        2.4: "Maksymalna moc EIRP urządzenia klienckiego / Wi-Fi (2.4 GHz) w PL wynosi: <strong>20 dBm (100 mW)</strong>",
+        2.6: "Realna moc EIRP telefonu dla wybranego pasma (LTE B7 2600 MHz) wynosi: <strong>22–24 dBm</strong>",
+        3.5: "Realna moc EIRP telefonu dla wybranego pasma (5G n78 3.5 GHz) wynosi: <strong>23–26 dBm (HPUE)</strong>",
+        5.4: "Maksymalna moc EIRP urządzenia zewnętrznego (5.4 GHz) w PL wynosi: <strong>30 dBm (1000 mW)</strong>",
+        5.8: "Typowa moc EIRP radiolinii PtP (5.8 GHz) wynosi: <strong>25–36 dBm</strong>",
+        17:  "Maksymalna moc EIRP w paśmie nielicencjonowanym (17 GHz) w PL wynosi: <strong>20 dBm (100 mW)</strong>",
+        24:  "Maksymalna moc EIRP w paśmie nielicencjonowanym (24 GHz) w PL wynosi: <strong>20 dBm (100 mW)</strong>",
+        38:  "Typowa moc EIRP profesjonalnej radiolinii (38 GHz) wynosi: <strong>35–50 dBm</strong>",
+        60:  "Maksymalna moc EIRP radiolinii V-Band (60 GHz) w PL wynosi: <strong>40–55 dBm</strong>",
+        80:  "Typowa moc EIRP radiolinii E-Band (80 GHz) wynosi: <strong>45–60 dBm</strong>"
+    };
+    hintEl.innerHTML = eirpMap[f] || "Realna moc EIRP telefonu dla wybranego pasma wynosi: <strong>21–23 dBm</strong>";
+}
+
 let chartInstance = null;
 let cachedTerrain = null;
 
@@ -289,11 +313,12 @@ function przeliczTylkoRadio() {
 
 
 window.addEventListener("DOMContentLoaded", () => {
+    aktualizujPodpowiedzEIRP();
     ["hA", "hB", "freq", "bw", "eirp", "mimo"].forEach(id => {
         const el = document.getElementById(id);
         if (el) {
             el.addEventListener("input", () => { if (cachedTerrain) przeliczTylkoRadio(); });
-            el.addEventListener("change", () => { if (cachedTerrain) przeliczTylkoRadio(); });
+            el.addEventListener("change", () => { aktualizujPodpowiedzEIRP(); if (cachedTerrain) przeliczTylkoRadio(); });
         }
     });
 });
