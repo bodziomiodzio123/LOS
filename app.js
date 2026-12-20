@@ -106,7 +106,9 @@ function ocenLinkRadiowy(ratio, distKm, freqGHz, obs, eirpDbm, mimoMode, bwMhz) 
 
     // Przesunięcie progu czułości wynikające z szerokości kanału (względem referencyjnych 20 MHz: 10*log10(BW/20))
     const safeBw = Math.max(bwMhz, 0.5);
-    const bwNoiseShift = 10 * Math.log10(safeBw / 20);
+    const isCellular = freqGHz <= 3.6;
+    const cellBonus = isCellular ? 15 : 0; // Odbiorniki LTE/5G osiągają wysokie MCS przy niższym RSL niż radiolinie PtP
+    const bwNoiseShift = 10 * Math.log10(safeBw / 20) - cellBonus;
 
     // Skalowanie strumieni SISO (1x1), MIMO 2x2 lub MIMO 4x4
     let effectiveStreams = mimoMode;
