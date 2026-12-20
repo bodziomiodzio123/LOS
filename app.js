@@ -40,7 +40,7 @@ async function pobierzListeNMT(lista1992) {
     return wyniki;
 }
 
-function ocenLinkRadiowy(ratio, distKm, freqGHz, obs, eirpDbm) {
+function ocenLinkRadiowy(ratio, distKm, freqGHz, obs, eirpDbm, mimoMode) {
     const safeDist = Math.max(distKm, 0.02);
     // Tłumienie wolnej przestrzeni FSPL [dB]
     const fspl = 92.45 + 20 * Math.log10(safeDist) + 20 * Math.log10(freqGHz);
@@ -69,7 +69,8 @@ function ocenLinkRadiowy(ratio, distKm, freqGHz, obs, eirpDbm) {
     }
 
     // Poziom odbieranego sygnału RSL [dBm]
-    const rsl = eirpDbm - fspl - oxyLoss - diffractionLoss + rxGain;
+    const mimoGain = mimoMode === 4 ? 5.5 : (mimoMode === 2 ? 3.0 : 0.0);
+    const rsl = eirpDbm - fspl - oxyLoss - diffractionLoss + rxGain + mimoGain;
 
     // Maksymalna przepustowość bazowa dla pasma (MIMO 2x2)
     let maxMbps = 650;
@@ -84,27 +85,39 @@ function ocenLinkRadiowy(ratio, distKm, freqGHz, obs, eirpDbm) {
     else if (freqGHz <= 60) maxMbps = 2500;
     else maxMbps = 5000;
 
+    // Skalowanie przepustowości zależnie od trybu SISO (1x1), MIMO 2x2 lub MIMO 4x4
+    let effectiveStreams = mimoMode;
+    let mimoNote = mimoMode === 1 ? "SISO 1x1" : (mimoMode === 2 ? "MIMO 2x2" : "MIMO 4x4");
+    if (mimoMode === 4 && (ratio < 0.5 || rsl < -58)) {
+        effectiveStreams = ratio < 0.2 ? 1.5 : 2.5;
+        mimoNote = "MIMO 4x4 (degradacja strumieni przez niski RSL/Fresnel)";
+    } else if (mimoMode === 2 && ratio < 0) {
+        effectiveStreams = 1.2;
+        mimoNote = "MIMO 2x2 (spadek do 1 strumienia w NLOS)";
+    }
+    maxMbps = maxMbps * (effectiveStreams / 2);
+
     // Czułość progowa odbiornika rośnie z częstotliwością (szersze kanały = wyższy szum termiczny)
     const shift = freqGHz >= 17 ? -6 : 0;
 
     let mod, mbps, color, advice;
     if (rsl >= -58 + shift) {
-        mod = freqGHz >= 24 ? "1024-QAM / 256-QAM (MCS 9–11)" : "256-QAM (MCS 9)";
+        mod = (freqGHz >= 24 ? "1024/256-QAM" : "256-QAM") + ` (${mimoNote})`;
         mbps = `~${Math.round(maxMbps)} Mbps`;
         color = "#16a34a";
         advice = "Bardzo silny sygnał (RSL) pozwalający na utrzymanie najwyższej modulacji.";
     } else if (rsl >= -67 + shift) {
-        mod = "64-QAM (MCS 6–7)";
+        mod = `64-QAM (${mimoNote})`;
         mbps = `~${Math.round(maxMbps * 0.72)} Mbps`;
         color = "#22c55e";
         advice = "Dobry budżet mocy. Stabilna modulacja 64-QAM; zwiększenie EIRP lub wysokości masztu może podbić do 256-QAM.";
     } else if (rsl >= -75 + shift) {
-        mod = "16-QAM (MCS 3–4)";
+        mod = `16-QAM (${mimoNote})`;
         mbps = `~${Math.round(maxMbps * 0.42)} Mbps`;
         color = "#d97706";
         advice = "Średni poziom sygnału (niski RSL lub częściowo przysłonięta strefa Fresnela). Spadek modulacji do 16-QAM.";
     } else if (rsl >= -84 + shift) {
-        mod = "QPSK / BPSK (MCS 0–2)";
+        mod = `QPSK (${mimoNote})`;
         mbps = `~${Math.max(4, Math.round(maxMbps * 0.16))} Mbps`;
         color = "#ea580c";
         advice = "Słaby sygnał na granicy czułości odbiornika. Wymagana wyższa moc EIRP, większy zysk anten lub podniesienie masztów.";
@@ -158,6 +171,7 @@ async function generuj() {
         const hA = parseFloat(document.getElementById('hA').value) || 0, hB = parseFloat(document.getElementById('hB').value) || 0;
         const freqGHz = parseFloat(document.getElementById('freq').value) || 5.8;
         const eirpDbm = parseFloat(document.getElementById('eirp').value);
+        const mimoMode = parseInt(document.getElementById('mimo').value) || 2;
         if ([latA, lonA, latB, lonB, eirpDbm].some(isNaN)) throw new Error("Niepoprawny format współrzędnych lub mocy EIRP.");
 
         const N = 65, punkty = new Array();
@@ -214,7 +228,7 @@ async function generuj() {
         }
         if (minRatio === Infinity) minRatio = 1.0;
 
-        const rap = ocenLinkRadiowy(minRatio, distKm, freqGHz, worstObs, eirpDbm);
+        const rap = ocenLinkRadiowy(minRatio, distKm, freqGHz, worstObs, eirpDbm, mimoMode);
         const box = document.getElementById('radioReport');
         box.style.display = 'block'; box.style.borderLeftColor = rap.color;
         const freqLabel = freqGHz < 3 ? `${Math.round(freqGHz * 1000)} MHz` : `${freqGHz} GHz`;

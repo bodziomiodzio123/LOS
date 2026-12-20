@@ -49,6 +49,13 @@
             </select>
         </div>
         <div class="field"><label>Moc EIRP [dBm]:</label><input type="number" class="num" id="eirp" value="30" min="0" max="75" step="1" title="Wypromieniowana moc izotropowa (moc nadajnika + zysk anteny - straty kabla)"></div>
+        <div class="field"><label>Tryb anten (MIMO):</label>
+            <select id="mimo" style="width: 125px;">
+                <option value="1">SISO (1x1)</option>
+                <option value="2" selected>MIMO 2x2</option>
+                <option value="4">MIMO 4x4</option>
+            </select>
+        </div>
         <button id="btnGen" onclick="generuj()">Analizuj trasę</button>
     </div>
     <div id="status">Wklej współrzędne, ustaw maszty, pasmo oraz moc EIRP i kliknij „Analizuj trasę”.</div>
