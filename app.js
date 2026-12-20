@@ -40,72 +40,125 @@ async function pobierzListeNMT(lista1992) {
     return wyniki;
 }
 
+function ocenLinkRadiowy(ratio, distKm, freqGHz, obs, eirpDbm) {
+    const safeDist = Math.max(distKm, 0.02);
+    // Tłumienie wolnej przestrzeni FSPL [dB]
+    const fspl = 92.45 + 20 * Math.log10(safeDist) + 20 * Math.log10(freqGHz);
 
-function obliczDostepnoscPogodowa(distKm, freqGHz, minRatio) {
-    if (minRatio < 0) return { avail: "0% (Brak LoS)", rainLoss: "N/A", note: "Brak widoczności optycznej uniemożliwia pracę łącza niezależnie od pogody." };
-    // Współczynniki tłumienia jednostkowego gamma = k * R^alpha (ITU-R P.838-3, polaryzacja pozioma/pionowa)
-    const coeffs = {
-        2.4: { k: 0.0001, a: 0.85, oxy: 0.0 },
-        5.8: { k: 0.0018, a: 1.15, oxy: 0.01 },
-        17:  { k: 0.055,  a: 1.12, oxy: 0.05 },
-        24:  { k: 0.125,  a: 1.08, oxy: 0.18 },
-        60:  { k: 0.86,   a: 0.76, oxy: 15.0 },
-        80:  { k: 1.15,   a: 0.72, oxy: 0.40 }
-    };
-    const c = coeffs[freqGHz] || coeffs[5.8];
-    // Współczynnik redukcji długości komórki burzowej r (ITU-R P.530) dla Polski (R0.01 = 35 mm/h)
-    const rFactor = 1 / (1 + distKm / (35 * Math.exp(-0.015 * 35)));
-    const effDist = distKm * rFactor;
-    const rainAtten001 = c.k * Math.pow(35, c.a) * effDist; // Tłumienie w ulewie (0.01% roku = 52 min/rok)
-    const totalFade001 = rainAtten001 + (c.oxy * distKm);
+    // Typowy zysk anteny odbiorczej dla danego pasma (np. panel MIMO dla LTE/5.8 GHz, czasza dla 17-80 GHz)
+    let rxGain = 14;
+    if (freqGHz <= 0.9) rxGain = 11;
+    else if (freqGHz <= 2.6) rxGain = 15;
+    else if (freqGHz <= 5.8) rxGain = 20;
+    else if (freqGHz <= 24) rxGain = 32;
+    else rxGain = 38;
 
-    // Typowy zapas energetyczny (Fade Margin) profesjonalnych radiolinii PtP (ok. 22-28 dB)
-    const fadeMargin = freqGHz <= 5.8 ? 28 : (freqGHz <= 24 ? 25 : 22);
-    const fresnelPenalty = minRatio < 0.6 ? (0.6 - minRatio) * 18 : 0;
-    const netMargin = fadeMargin - fresnelPenalty;
+    // Stałe tłumienie atmosferyczne (dla 60 GHz pochłanianie tlenowe ~15 dB/km)
+    const oxyLoss = (freqGHz === 60) ? 15.0 * distKm : (freqGHz === 80 ? 0.4 * distKm : 0.01 * distKm);
 
-    let sla, outageMin;
-    if (totalFade001 <= netMargin * 0.45) {
-        sla = "99.999%"; outageMin = "< 5 min / rok";
-    } else if (totalFade001 <= netMargin * 0.75) {
-        sla = "99.995%"; outageMin = "~26 min / rok";
-    } else if (totalFade001 <= netMargin) {
-        sla = "99.99%"; outageMin = "~53 min / rok";
-    } else if (totalFade001 <= netMargin * 1.35) {
-        sla = "99.95%"; outageMin = "~4.4 godz. / rok";
-    } else if (totalFade001 <= netMargin * 1.8) {
-        sla = "99.85%"; outageMin = "~13 godz. / rok";
-    } else {
-        sla = "< 99.5%"; outageMin = "> 40 godz. / rok (zbyt długi dystans)";
+    // Strata dyfrakcyjna wynikająca z zasłonięcia strefy Fresnela [dB]
+    let diffractionLoss = 0;
+    if (ratio < 0.6 && ratio >= 0) {
+        // Czystość od 60% do 0% (linia LoS na granicy przeszkody -> ok. 6 dB straty dyfrakcyjnej)
+        diffractionLoss = ((0.6 - ratio) / 0.6) * 6.5;
+    } else if (ratio < 0) {
+        // Przeszkoda przecina główną linię wzroku (NLOS)
+        const depth = Math.abs(ratio); // w wielokrotnościach promienia Fresnela
+        const obsFactor = (obs === "las/drzewa") ? (freqGHz <= 1.8 ? 8 : (freqGHz <= 5.8 ? 14 : 26)) : 22;
+        diffractionLoss = 6.5 + depth * obsFactor;
     }
 
-    return {
-        avail: `${sla}`,
-        note: `Tłumienie ulewy (35 mm/h): ${rainAtten001.toFixed(1)} dB${c.oxy > 1 ? " + tlen: " + (c.oxy*distKm).toFixed(1) + " dB" : ""}. Zapas sygnału netto: ${netMargin.toFixed(1)} dB.`
+    // Poziom odbieranego sygnału RSL [dBm]
+    const rsl = eirpDbm - fspl - oxyLoss - diffractionLoss + rxGain;
+
+    // Maksymalna przepustowość bazowa dla pasma (MIMO 2x2)
+    let maxMbps = 650;
+    if (freqGHz <= 0.9) maxMbps = 75;       // 10 MHz kanał LTE B8
+    else if (freqGHz <= 1.8) maxMbps = 150; // 20 MHz kanał LTE B3
+    else if (freqGHz <= 2.1) maxMbps = 110; // 15 MHz kanał LTE B1
+    else if (freqGHz <= 2.4) maxMbps = 150;
+    else if (freqGHz <= 2.6) maxMbps = 195; // 20 MHz kanał LTE B7 256-QAM
+    else if (freqGHz <= 5.8) maxMbps = 650;
+    else if (freqGHz <= 17) maxMbps = 1000;
+    else if (freqGHz <= 24) maxMbps = 1400;
+    else if (freqGHz <= 60) maxMbps = 2500;
+    else maxMbps = 5000;
+
+    // Czułość progowa odbiornika rośnie z częstotliwością (szersze kanały = wyższy szum termiczny)
+    const shift = freqGHz >= 17 ? -6 : 0;
+
+    let mod, mbps, color, advice;
+    if (rsl >= -58 + shift) {
+        mod = freqGHz >= 24 ? "1024-QAM / 256-QAM (MCS 9–11)" : "256-QAM (MCS 9)";
+        mbps = `~${Math.round(maxMbps)} Mbps`;
+        color = "#16a34a";
+        advice = "Bardzo silny sygnał (RSL) pozwalający na utrzymanie najwyższej modulacji.";
+    } else if (rsl >= -67 + shift) {
+        mod = "64-QAM (MCS 6–7)";
+        mbps = `~${Math.round(maxMbps * 0.72)} Mbps`;
+        color = "#22c55e";
+        advice = "Dobry budżet mocy. Stabilna modulacja 64-QAM; zwiększenie EIRP lub wysokości masztu może podbić do 256-QAM.";
+    } else if (rsl >= -75 + shift) {
+        mod = "16-QAM (MCS 3–4)";
+        mbps = `~${Math.round(maxMbps * 0.42)} Mbps`;
+        color = "#d97706";
+        advice = "Średni poziom sygnału (niski RSL lub częściowo przysłonięta strefa Fresnela). Spadek modulacji do 16-QAM.";
+    } else if (rsl >= -84 + shift) {
+        mod = "QPSK / BPSK (MCS 0–2)";
+        mbps = `~${Math.max(4, Math.round(maxMbps * 0.16))} Mbps`;
+        color = "#ea580c";
+        advice = "Słaby sygnał na granicy czułości odbiornika. Wymagana wyższa moc EIRP, większy zysk anten lub podniesienie masztów.";
+    } else {
+        mod = "Brak synchronizacji (No Link)";
+        mbps = "0 Mbps (Sygnał poniżej progu)";
+        color = "#b91c1c";
+        advice = `Odebrany sygnał (${rsl.toFixed(1)} dBm) jest zbyt słaby na tym dystansie/przeszkodzie. Zwiększ EIRP lub podnieś maszty.`;
+    }
+
+    const losText = ratio >= 0.6 ? "Czysty LoS (100%)" : (ratio >= 0 ? `Częściowy Fresnel (${Math.round(ratio*100)}%)` : `NLOS (Blokada: ${obs})`);
+    const fresnelText = ratio >= 0 ? `${Math.round(ratio*100)}% (${obs})` : `0% (${obs})`;
+    const rslText = `${rsl.toFixed(1)} dBm (FSPL: ${fspl.toFixed(1)} dB${diffractionLoss > 0 ? ", przeszkoda: -" + diffractionLoss.toFixed(1) + " dB" : ""})`;
+
+    // Dostępność roczna dla pogody w Polsce (ITU-R P.838) z uwzględnieniem zapasu nad progiem -84 dBm
+    const coeffs = {
+        0.9: { k: 0.00003, a: 0.80, oxy: 0.0 },
+        1.8: { k: 0.00008, a: 0.85, oxy: 0.0 },
+        2.1: { k: 0.00009, a: 0.85, oxy: 0.0 },
+        2.4: { k: 0.00010, a: 0.85, oxy: 0.0 },
+        2.6: { k: 0.00012, a: 0.88, oxy: 0.0 },
+        5.8: { k: 0.00180, a: 1.15, oxy: 0.01 },
+        17:  { k: 0.05500, a: 1.12, oxy: 0.05 },
+        24:  { k: 0.12500, a: 1.08, oxy: 0.18 },
+        60:  { k: 0.86000, a: 0.76, oxy: 15.0 },
+        80:  { k: 1.15000, a: 0.72, oxy: 0.40 }
     };
-}
+    const c = coeffs[freqGHz] || coeffs[5.8];
+    const rFactor = 1 / (1 + distKm / (35 * Math.exp(-0.015 * 35)));
+    const rainAtten001 = c.k * Math.pow(35, c.a) * (distKm * rFactor);
+    const fadeMargin = rsl - (-84 + shift); // Realny zapas nad progiem zerwania łącza [dB]
 
-function ocenLinkRadiowy(ratio, distKm, freqGHz, obs) {
-    let maxMbps = freqGHz <= 2.4 ? 150 : freqGHz <= 5.8 ? 650 : freqGHz <= 17 ? 1000 : freqGHz <= 24 ? 1400 : freqGHz <= 60 ? 2500 : 5000;
-    if (freqGHz === 60 && distKm > 1.8) maxMbps *= 0.25;
-    else if (freqGHz === 60 && distKm > 1.0) maxMbps *= 0.6;
-    else if (freqGHz === 24 && distKm > 6) maxMbps *= 0.5;
+    let availPct = "0.000%";
+    if (fadeMargin > 0) {
+        if (rainAtten001 <= fadeMargin * 0.45) availPct = "99.999%";
+        else if (rainAtten001 <= fadeMargin * 0.75) availPct = "99.995%";
+        else if (rainAtten001 <= fadeMargin) availPct = "99.990%";
+        else if (rainAtten001 <= fadeMargin * 1.35) availPct = "99.950%";
+        else if (rainAtten001 <= fadeMargin * 1.8) availPct = "99.850%";
+        else availPct = "98.500%";
+    }
 
-    if (ratio >= 0.6) return { los: "Czysty LoS (100%)", fresnel: `${Math.round(ratio*100)}% (Norma >60%)`, mod: freqGHz >= 24 ? "256/1024-QAM (MCS 9–11)" : "256-QAM (MCS 9)", mbps: `~${Math.round(maxMbps)} Mbps`, advice: "Idealne warunki radiowe. Brak przeszkód tłumiących sygnał.", color: "#16a34a" };
-    if (ratio >= 0.2) { const f = 0.45 + (ratio - 0.2)*1.1; return { los: "Częściowo przesłonięty", fresnel: `${Math.round(ratio*100)}% (${obs})`, mod: "64-QAM / 16-QAM (MCS 5–7)", mbps: `~${Math.round(maxMbps*f)} Mbps`, advice: `Wiązka zahacza o ${obs}. Podnieś maszty, aby uzyskać >60% czystości.`, color: "#d97706" }; }
-    if (ratio >= 0.0) { const f = 0.12 + ratio*1.5; return { los: "Na granicy (Grazing LoS)", fresnel: `${Math.round(ratio*100)}% (${obs})`, mod: "QPSK / 16-QAM (MCS 1–3)", mbps: `~${Math.round(maxMbps*f)} Mbps`, advice: `Silna dyfrakcja na przeszkodzie (${obs}). Ryzyko zrywania przy opadach.`, color: "#ea580c" }; }
-    if (obs === "las/drzewa" && freqGHz <= 5.8 && Math.abs(ratio) < 0.8) return { los: "NLOS (Przez korony drzew)", fresnel: `0% (${obs})`, mod: "BPSK / QPSK (MCS 0–1)", mbps: `~${Math.max(5, Math.round(maxMbps*0.08))} Mbps`, advice: "Główna linia wzroku przechodzi przez drzewa. Pasma 24/60/80 GHz nie zadziałają.", color: "#dc2626" };
-    return { los: "Brak widoczności (NLOS)", fresnel: `0% (Blokada: ${obs})`, mod: "Brak synchronizacji", mbps: "0 Mbps (Brak linku)", advice: `Przeszkoda (${obs}) całkowicie blokuje linię wzroku. Podnieś maszty.`, color: "#b91c1c" };
+    return { losText, fresnelText, rslText, mod, mbps, availPct, advice, color, fadeMargin, rainAtten001 };
 }
 async function generuj() {
     const btn = document.getElementById('btnGen'), status = document.getElementById('status');
-    btn.disabled = true; status.innerText = "Pobieranie danych GUGiK (1m), OSM oraz obliczanie strefy Fresnela...";
+    btn.disabled = true; status.innerText = "Pobieranie danych GUGiK (1m), OSM oraz obliczanie budżetu EIRP i strefy Fresnela...";
     try {
         const [latA, lonA] = document.getElementById('ptA').value.split(',').map(Number);
         const [latB, lonB] = document.getElementById('ptB').value.split(',').map(Number);
         const hA = parseFloat(document.getElementById('hA').value) || 0, hB = parseFloat(document.getElementById('hB').value) || 0;
         const freqGHz = parseFloat(document.getElementById('freq').value) || 5.8;
-        if ([latA, lonA, latB, lonB].some(isNaN)) throw new Error("Niepoprawny format współrzędnych.");
+        const eirpDbm = parseFloat(document.getElementById('eirp').value);
+        if ([latA, lonA, latB, lonB, eirpDbm].some(isNaN)) throw new Error("Niepoprawny format współrzędnych lub mocy EIRP.");
 
         const N = 65, punkty = new Array();
         for (let i = 0; i < N; i++) {
@@ -153,7 +206,7 @@ async function generuj() {
             const losH = startH + t * (endH - startH) - (d1 * d2) / (2 * R_eff);
             losLine.push(losH);
             const r1 = (i > 0 && i < N - 1 && distKm > 0) ? 17.32 * Math.sqrt(((d1/1000) * (d2/1000)) / (freqGHz * distKm)) : 0;
-            f100.push(losH - r1); f100Top.push(losH + r1); f100Top.push(losH + r1); f60.push(losH - 0.6 * r1);
+            f100.push(losH - r1); f100Top.push(losH + r1); f60.push(losH - 0.6 * r1);
             if (r1 > 0) {
                 const ratio = (losH - maxTop[i]) / r1;
                 if (ratio < minRatio) { minRatio = ratio; worstObs = obsType[i]; }
@@ -161,17 +214,18 @@ async function generuj() {
         }
         if (minRatio === Infinity) minRatio = 1.0;
 
-        const rap = ocenLinkRadiowy(minRatio, distKm, freqGHz, worstObs);
+        const rap = ocenLinkRadiowy(minRatio, distKm, freqGHz, worstObs, eirpDbm);
         const box = document.getElementById('radioReport');
         box.style.display = 'block'; box.style.borderLeftColor = rap.color;
-        document.getElementById('radioHeadline').innerText = `Analiza linku ${freqGHz} GHz (${distKm.toFixed(2)} km, maszty ${hA}m / ${hB}m):`;
-        document.getElementById('mLos').innerText = rap.los; document.getElementById('mLos').style.color = rap.color;
-        document.getElementById('mFresnel').innerText = rap.fresnel;
+        const freqLabel = freqGHz < 3 ? `${Math.round(freqGHz * 1000)} MHz` : `${freqGHz} GHz`;
+        document.getElementById('radioHeadline').innerText = `Analiza linku ${freqLabel} | EIRP: ${eirpDbm} dBm | Dystans: ${distKm.toFixed(2)} km (Maszty ${hA}m / ${hB}m):`;
+        document.getElementById('mLos').innerText = rap.losText; document.getElementById('mLos').style.color = rap.color;
+        document.getElementById('mFresnel').innerText = rap.fresnelText;
+        document.getElementById('mRsl').innerText = rap.rslText;
         document.getElementById('mMod').innerText = rap.mod;
         document.getElementById('mMbps').innerText = rap.mbps;
-        const pogoda = obliczDostepnoscPogodowa(distKm, freqGHz, minRatio);
-        document.getElementById('mAvail').innerText = pogoda.avail;
-        document.getElementById('radioAdvice').innerText = rap.advice + " " + pogoda.note;
+        document.getElementById('mAvail').innerText = rap.availPct;
+        document.getElementById('radioAdvice').innerText = `${rap.advice} Zapas sygnału (Fade Margin): ${rap.fadeMargin.toFixed(1)} dB | Tłumienie ulewy 35 mm/h: ${rap.rainAtten001.toFixed(1)} dB.`;
 
         if (chartInstance) chartInstance.destroy();
         chartInstance = new Chart(document.getElementById('wykres').getContext('2d'), {
@@ -181,7 +235,7 @@ async function generuj() {
                 datasets: [
                     { label: 'Linia widoczności LoS', data: losLine, borderColor: '#0284c7', borderWidth: 2, borderDash: Array.of(6, 4), fill: false, pointRadius: 0 },
                     { label: '60% strefy Fresnela', data: f60, borderColor: '#38bdf8', borderWidth: 1.5, borderDash: Array.of(2, 4), fill: false, pointRadius: 0 },
-                    { label: `100% 1. strefy Fresnela (${freqGHz} GHz)`, data: f100Top, borderColor: 'rgba(2,132,199,0.5)', backgroundColor: 'rgba(56,189,248,0.16)', borderWidth: 1, fill: '+1', pointRadius: 0 },
+                    { label: `100% 1. strefy Fresnela (${freqLabel})`, data: f100Top, borderColor: 'rgba(2,132,199,0.5)', backgroundColor: 'rgba(56,189,248,0.16)', borderWidth: 1, fill: '+1', pointRadius: 0 },
                     { label: 'Dolna granica Fresnela', data: f100, borderColor: 'rgba(2,132,199,0.5)', borderWidth: 1, fill: false, pointRadius: 0 },
                     { label: 'Budynki (OSM)', data: budynkiData, borderColor: '#b71c1c', backgroundColor: 'rgba(183,28,28,0.8)', fill: 6, stepped: 'middle', pointRadius: 0 },
                     { label: 'Zieleń / Lasy (OSM)', data: zielenData, borderColor: '#2e7d32', backgroundColor: 'rgba(46,125,50,0.8)', fill: 6, tension: 0.15, pointRadius: 0 },
@@ -190,7 +244,7 @@ async function generuj() {
             },
             options: { responsive: true, interaction: { mode: 'index', intersect: false }, scales: { y: { title: { display: true, text: 'Wysokość [m n.p.m.]' } } } }
         });
-        status.innerText = `Gotowe! Dystans: ${distKm.toFixed(2)} km (65 punktów GUGiK 1m + analiza ${freqGHz} GHz).`;
+        status.innerText = `Gotowe! Dystans: ${distKm.toFixed(2)} km (${freqLabel}, EIRP: ${eirpDbm} dBm).`;
     } catch (err) {
         status.innerText = "Błąd: " + err.message;
     } finally {
