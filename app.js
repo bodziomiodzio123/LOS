@@ -1,4 +1,13 @@
 
+function przelaczMotyw() {
+    const isDark = document.body.classList.toggle("dark");
+    localStorage.setItem("losTheme", isDark ? "dark" : "light");
+    const btn = document.getElementById("btnTheme");
+    if (btn) btn.innerText = isDark ? "☀️ Tryb jasny" : "🌙 Tryb ciemny";
+    if (cachedTerrain) przeliczTylkoRadio();
+}
+
+
 function aktualizujPodpowiedzEIRP() {
     const freqEl = document.getElementById("freq");
     const hintEl = document.getElementById("eirpHint");
@@ -303,19 +312,29 @@ function przeliczTylkoRadio() {
                     { label: 'Grunt (GUGiK NMT 1m) [m n.p.m.]', data: nmt, borderColor: '#4e342e', backgroundColor: 'rgba(141,123,104,0.55)', fill: 'start', tension: 0.1, pointRadius: 1.5 }
                 ]
             },
-            options: { responsive: true, interaction: { mode: 'index', intersect: false }, scales: { y: { title: { display: true, text: 'Wysokość [m n.p.m.]' } } } }
+            options: {
+                responsive: true,
+                interaction: { mode: 'index', intersect: false },
+                plugins: { legend: { labels: { color: document.body.classList.contains("dark") ? '#e2e8f0' : '#334155' } } },
+                scales: {
+                    x: { ticks: { color: document.body.classList.contains("dark") ? '#94a3b8' : '#475569' }, grid: { color: document.body.classList.contains("dark") ? 'rgba(148,163,184,0.12)' : 'rgba(0,0,0,0.08)' } },
+                    y: { ticks: { color: document.body.classList.contains("dark") ? '#94a3b8' : '#475569' }, grid: { color: document.body.classList.contains("dark") ? 'rgba(148,163,184,0.12)' : 'rgba(0,0,0,0.08)' }, title: { display: true, text: 'Wysokość [m n.p.m.]', color: document.body.classList.contains("dark") ? '#cbd5e1' : '#334155' } }
+                }
+            }
         });
         status.innerText = `Przeliczono lokalnie (0 zapytań do serwera)! Dystans: ${distKm.toFixed(2)} km (${freqLabel}, Kanał: ${bwVal} MHz | EIRP: ${eirpDbm} dBm).`;
 }
 
 
 window.addEventListener("DOMContentLoaded", () => {
+    if (localStorage.getItem("losTheme") === "dark") { document.body.classList.add("dark"); const b = document.getElementById("btnTheme"); if (b) b.innerText = "☀️ Tryb jasny"; }
     aktualizujPodpowiedzEIRP();
     ["hA", "hB", "freq", "bw", "eirp", "mimo"].forEach(id => {
         const el = document.getElementById(id);
         if (el) {
             el.addEventListener("input", () => { if (cachedTerrain) przeliczTylkoRadio(); });
-            el.addEventListener("change", () => { aktualizujPodpowiedzEIRP(); if (cachedTerrain) przeliczTylkoRadio(); });
+            el.addEventListener("change", () => { if (localStorage.getItem("losTheme") === "dark") { document.body.classList.add("dark"); const b = document.getElementById("btnTheme"); if (b) b.innerText = "☀️ Tryb jasny"; }
+    aktualizujPodpowiedzEIRP(); if (cachedTerrain) przeliczTylkoRadio(); });
         }
     });
 });

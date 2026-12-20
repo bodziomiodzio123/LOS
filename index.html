@@ -24,10 +24,26 @@
         .metric { background: white; padding: 10px; border-radius: 5px; border: 1px solid #e2e8f0; }
         .metric span { display: block; font-size: 11px; color: #64748b; text-transform: uppercase; font-weight: bold; }
         .metric strong { font-size: 15px; color: #0f172a; }
+    
+        body.dark { background: #0f172a; color: #e2e8f0; }
+        body.dark .panel { background: #1e293b; box-shadow: 0 2px 8px rgba(0,0,0,0.45); }
+        body.dark label { color: #94a3b8; }
+        body.dark input, body.dark select { background: #0f172a; color: #f8fafc; border-color: #334155; }
+        body.dark #status { color: #cbd5e1; }
+        body.dark .radio-box { background: #0f172a; }
+        body.dark .metric { background: #1e293b; border-color: #334155; }
+        body.dark .metric span { color: #94a3b8; }
+        body.dark .metric strong { color: #f8fafc; }
+        body.dark #radioAdvice { color: #cbd5e1; }
+        body.dark #eirpHint { background: #172554 !important; color: #bfdbfe !important; border-left-color: #3b82f6 !important; }
+        .theme-btn { float: right; padding: 6px 12px; background: #334155; color: #f8fafc; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold; }
+        .theme-btn:hover { background: #475569; }
+
     </style>
 </head>
 <body>
 <div class="panel">
+    <button id="btnTheme" class="theme-btn" onclick="przelaczMotyw()">🌙 Tryb ciemny</button>
     <h2>Analiza Linku Radiowego (LoS, Fresnel, EIRP) + Profil Terenu (GUGiK 1m)</h2>
     <div class="inputs">
         <div class="field"><label>Punkt A (Szer, Dł):</label><input type="text" class="coords" id="ptA" value="53.7333270234158, 20.480116177331"></div>
