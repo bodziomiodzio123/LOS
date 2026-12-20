@@ -5,11 +5,11 @@ function aktualizujPodpowiedzEIRP() {
     if (!freqEl || !hintEl) return;
     const f = parseFloat(freqEl.value);
     const lteMap = {
-        0.9: "Realna moc EIRP telefonu dla wybranego pasma (LTE B8 900 MHz) wynosi: <strong>19–21 dBm</strong>",
-        1.8: "Realna moc EIRP telefonu dla wybranego pasma (LTE B3 1800 MHz) wynosi: <strong>21–23 dBm</strong>",
-        2.1: "Realna moc EIRP telefonu dla wybranego pasma (LTE B1 2100 MHz) wynosi: <strong>21–23 dBm</strong>",
-        2.6: "Realna moc EIRP telefonu dla wybranego pasma (LTE B7 2600 MHz) wynosi: <strong>22–24 dBm</strong>",
-        3.5: "Realna moc EIRP telefonu dla wybranego pasma (5G n78 3.5 GHz) wynosi: <strong>23–26 dBm (HPUE)</strong>"
+        0.9: "<strong>Pasmo:</strong> LTE B8 / 5G n8 (900 MHz) &nbsp;|&nbsp; <strong>Typowy kanał w PL:</strong> 5 MHz &nbsp;|&nbsp; <strong>Realna moc EIRP telefonu:</strong> 19–21 dBm",
+        1.8: "<strong>Pasmo:</strong> LTE B3 (1800 MHz) &nbsp;|&nbsp; <strong>Typowy kanał w PL:</strong> 10–20 MHz &nbsp;|&nbsp; <strong>Realna moc EIRP telefonu:</strong> 21–23 dBm",
+        2.1: "<strong>Pasmo:</strong> LTE B1 / 5G n1 DSS (2100 MHz) &nbsp;|&nbsp; <strong>Typowy kanał w PL:</strong> 10–15 MHz &nbsp;|&nbsp; <strong>Realna moc EIRP telefonu:</strong> 21–23 dBm",
+        2.6: "<strong>Pasmo:</strong> LTE B7 FDD / Plus 5G n38 TDD (2600 MHz) &nbsp;|&nbsp; <strong>Typowy kanał w PL:</strong> 15–20 MHz &nbsp;|&nbsp; <strong>Realna moc EIRP telefonu:</strong> 22–24 dBm",
+        3.5: "<strong>Pasmo:</strong> 5G C-Band n78 (3500 MHz) &nbsp;|&nbsp; <strong>Typowy kanał w PL:</strong> 100 MHz &nbsp;|&nbsp; <strong>Realna moc EIRP telefonu:</strong> 23–26 dBm (HPUE)"
     };
     if (lteMap[f]) {
         hintEl.style.display = "block";
