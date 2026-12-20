@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Link Radiowy LoS & Strefa Fresnela + Budżet EIRP (GUGiK 1m)</title>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    
     <style>
         body { font-family: system-ui, sans-serif; max-width: 1080px; margin: 25px auto; padding: 0 15px; background: #f4f4f9; }
         .panel { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.1); margin-bottom: 20px; }
@@ -66,6 +66,7 @@
     </div>
 </div>
 <div class="panel"><canvas id="wykres" height="135"></canvas></div>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" onerror="var s=document.createElement('script');s.src='https://'+'cdnjs.cloudflare.'+'com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js';document.head.appendChild(s);"></script>
 <script src="app.js"></script>
 </body>
 </html>
